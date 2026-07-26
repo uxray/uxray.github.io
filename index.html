@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>INSPIRED BY KUSAMA | RAY TZENG</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; }
+        canvas { display: block; width: 100vw; height: 100vh; }
+        #ui-layer { transition: opacity 0.3s ease; }
+        #overlay {
+            position: absolute; top: 20px; left: 20px;
+            color: #ffdf00; z-index: 10; text-shadow: 2px 2px #000;
+            pointer-events: none;
+        }
+        #start-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 1000;
+        }
+        #controls {
+            position: absolute; bottom: 30px; left: 50%;
+            transform: translateX(-50%); display: none; 
+            flex-direction: column; align-items: center;
+            gap: 12px; z-index: 100;
+            background: rgba(0,0,0,0.75); padding: 20px; border-radius: 30px;
+            border: 1px solid rgba(255, 223, 0, 0.3);
+            backdrop-filter: blur(5px);
+        }
+        .control-row { display: flex; align-items: center; gap: 10px; width: 100%; }
+        .row-label { color: #ffdf00; font-size: 0.6rem; width: 70px; font-weight: 900; text-transform: uppercase; }
+        .input-group { display: flex; align-items: center; background: #000; border-radius: 20px; overflow: hidden; border: 1px solid #ffdf00; }
+        input {
+            background: transparent; color: #fff; border: none; width: 80px; 
+            text-align: center; font-weight: 900; font-size: 0.7rem; outline: none;
+            padding: 5px 0;
+        }
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .step-btn {
+            background: #ffdf00; color: #000; border: none;
+            width: 30px; height: 30px; font-weight: 900; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .step-btn:hover { background: #fff; }
+        .action-btn {
+            background: #ffdf00; color: #000; border: none;
+            padding: 10px 20px; font-weight: 900; border-radius: 50px;
+            cursor: pointer; text-transform: uppercase; font-size: 0.7rem;
+        }
+        #hint {
+            position: absolute; bottom: 10px; right: 20px;
+            color: rgba(255, 255, 255, 0.3); font-size: 0.6rem;
+            z-index: 5; text-transform: uppercase;
+        }
+    </style>
+</head>
+<body>
+    <div id="start-screen">
+        <h1 style="color: #ffdf00; margin-bottom: 20px;">INSPIRED BY KUSAMA</h1>
+        <button class="action-btn" id="start-btn">Allow Camera & Start</button>
+    </div>
+
+    <div id="ui-layer" style="opacity: 0; pointer-events: none;">
+        <div id="overlay">
+            <h2 style="margin:0;">INSPIRED BY KUSAMA</h2>
+            <p id="mode-label" style="margin:0; font-size: 0.8rem; letter-spacing: 1px;">HAPPY ACCIDENT</p>
+            <p id="status-readout" style="margin:0; font-size: 0.7rem; color: #fff; opacity: 0.7;">PRECISION UI ACTIVE</p>
+        </div>
+        <div id="controls">
+            <div class="control-row">
+                <span class="row-label">Speed</span>
+                <div class="input-group">
+                    <button class="step-btn" onclick="window.stepSpeed(-1)">-</button>
+                    <input type="number" id="speed-input" step="0.1" oninput="window.manualSpeed(this.value)">
+                    <button class="step-btn" onclick="window.stepSpeed(1)">+</button>
+                </div>
+            </div>
+            <div class="control-row">
+                <span class="row-label">Density</span>
+                <div class="input-group">
+                    <button class="step-btn" onclick="window.stepDensity(-1)">-</button>
+                    <input type="number" id="density-input" step="1" oninput="window.manualDensity(this.value)">
+                    <button class="step-btn" onclick="window.stepDensity(1)">+</button>
+                </div>
+            </div>
+            <div class="control-row">
+                <span class="row-label">Movement</span>
+                <div class="input-group">
+                    <button class="step-btn" onclick="window.cycleMovement(-1)">&#10094;</button>
+                    <input type="text" id="move-display" value="MOVE 6" readonly>
+                    <button class="step-btn" onclick="window.cycleMovement(1)">&#10095;</button>
+                </div>
+            </div>
+            <div class="control-row">
+                <span class="row-label">Color</span>
+                <div class="input-group">
+                    <button class="step-btn" onclick="window.cycleColor(-1)">&#10094;</button>
+                    <input type="text" id="color-display" value="MODE 1 / 8" readonly>
+                    <button class="step-btn" onclick="window.cycleColor(1)">&#10095;</button>
+                </div>
+            </div>
+            <div class="control-row">
+                <span class="row-label">Auto (s)</span>
+                <div class="input-group">
+                    <button class="step-btn" onclick="window.stepInterval(-1)">-</button>
+                    <input type="number" id="interval-input" step="1" oninput="window.manualInterval(this.value)">
+                    <button class="step-btn" onclick="window.stepInterval(1)">+</button>
+                </div>
+            </div>
+            <div class="control-row" style="margin-top:5px; justify-content: center;">
+                <button class="action-btn" style="background: #fff;" onclick="window.exportSettings()">Copy JSON</button>
+            </div>
+        </div>
+    </div>
+    <video id="video" autoplay playsinline muted style="display:none"></video>
+
+    <script type="importmap">
+        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        let scene, camera, renderer, videoTexture, material;
+        let colorMode = 0, uiVisible = false;
+        const modes = ["STILL MODE", "SEAMLESS BUBBLES", "WAVE MODE", "SPREAD PULSE", "CORNER FLOW", "HAPPY ACCIDENT", "ORIGINAL HAPPY ACCIDENT"];
+        const TOTAL_COLOR_MODES = 8;
+        let moveMode = 5;
+        let prevMoveMode = 5;
+        let transitionStartTime = -999;
+        let autoTimer = null;
+        let switchInterval = 30;
+
+        const hardcodedConfig = {
+            "STILL MODE": { "speed": 0.4, "density": 20.5 },
+            "SEAMLESS BUBBLES": { "speed": 0.1, "density": 22.5 },
+            "WAVE MODE": { "speed": 0.1, "density": 22.5 },
+            "SPREAD PULSE": { "speed": 0.4, "density": 18 },
+            "CORNER FLOW": { "speed": 0.1, "density": 22.5 },
+            "HAPPY ACCIDENT": { "speed": 0.2, "density": 25.5 },
+            "ORIGINAL HAPPY ACCIDENT": { "speed": 0.4, "density": 29.5 }
+        };
+
+        const video = document.getElementById('video');
+        const uiLayer = document.getElementById('ui-layer');
+        const speedInput = document.getElementById('speed-input');
+        const densityInput = document.getElementById('density-input');
+        const intervalInput = document.getElementById('interval-input');
+        const moveDisplay = document.getElementById('move-display');
+        const colorDisplay = document.getElementById('color-display');
+
+        const getStorageKey = (modeIdx, type) => `kusama_m${modeIdx}_${type}`;
+        const save = (type, val) => localStorage.setItem(getStorageKey(moveMode, type), val);
+        const load = (modeIdx, type) => {
+            const val = localStorage.getItem(getStorageKey(modeIdx, type));
+            return (val !== null) ? parseFloat(val) : hardcodedConfig[modes[modeIdx]][type];
+        };
+
+        window.stepSpeed = (dir) => {
+            let v = parseFloat(speedInput.value) + (dir * 0.1);
+            v = Math.max(0, parseFloat(v.toFixed(1)));
+            speedInput.value = v;
+            window.manualSpeed(v);
+        };
+
+        window.stepDensity = (dir) => {
+            let v = parseFloat(densityInput.value) + dir;
+            v = Math.max(1, v);
+            densityInput.value = v;
+            window.manualDensity(v);
+        };
+
+        window.cycleMovement = (dir) => {
+            transitionStartTime = performance.now() * 0.001;
+            material.uniforms.uTransition.value = 0;
+            material.uniforms.uPrevMoveMode.value = moveMode;
+
+            setTimeout(() => {
+                // FORCE UNIQUE NEW RANDOM COLOR MODE ON BLACKOUT
+                let nextColor;
+                do {
+                    nextColor = Math.floor(Math.random() * TOTAL_COLOR_MODES);
+                } while (nextColor === colorMode);
+                
+                colorMode = nextColor;
+                material.uniforms.uColorMode.value = colorMode;
+
+                moveMode = (moveMode + dir + modes.length) % modes.length;
+                if (moveMode === 4) moveMode = (dir > 0) ? 5 : 3;
+
+                material.uniforms.uMoveMode.value = moveMode;
+                material.uniforms.uSpeed.value = load(moveMode, 'speed');
+                material.uniforms.uDensity.value = load(moveMode, 'density');
+                updateUIInputs();
+            }, 1000);
+            
+            startAutoCycle();
+        };
+
+        window.cycleColor = (dir) => {
+            colorMode = (colorMode + dir + TOTAL_COLOR_MODES) % TOTAL_COLOR_MODES;
+            material.uniforms.uColorMode.value = colorMode;
+            colorDisplay.value = `MODE ${colorMode + 1} / ${TOTAL_COLOR_MODES}`;
+        };
+
+        window.stepInterval = (dir) => {
+            switchInterval = Math.max(1, switchInterval + dir);
+            intervalInput.value = switchInterval;
+            startAutoCycle();
+        };
+
+        window.manualSpeed = (val) => {
+            const v = parseFloat(val);
+            if (!isNaN(v)) { material.uniforms.uSpeed.value = v; save('speed', v); }
+        };
+
+        window.manualDensity = (val) => {
+            const v = parseFloat(val);
+            if (!isNaN(v)) { material.uniforms.uDensity.value = v; save('density', v); }
+        };
+
+        window.manualInterval = (val) => {
+            const v = parseFloat(val);
+            if (!isNaN(v) && v > 0) { switchInterval = v; startAutoCycle(); }
+        };
+
+        window.toggleUI = () => {
+            uiVisible = !uiVisible;
+            uiLayer.style.opacity = uiVisible ? "1" : "0";
+            uiLayer.style.pointerEvents = uiVisible ? "auto" : "none";
+        };
+
+        window.exportSettings = () => {
+            const cfg = {};
+            modes.forEach((m, i) => { cfg[m] = { speed: load(i, 'speed'), density: load(i, 'density') }; });
+            navigator.clipboard.writeText(JSON.stringify(cfg, null, 2)).then(() => alert("Settings copied!"));
+        };
+
+        function startAutoCycle() {
+            if (autoTimer) clearInterval(autoTimer);
+            autoTimer = setInterval(() => window.cycleMovement(1), switchInterval * 1000);
+        }
+
+        async function init() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+                video.srcObject = stream;
+                video.onloadedmetadata = () => {
+                    video.play();
+                    setupThree();
+                    document.getElementById('start-screen').style.display = 'none';
+                    document.getElementById('controls').style.display = 'flex';
+                    document.getElementById('hint').style.display = 'block';
+                    updateUIInputs();
+                    startAutoCycle();
+                };
+            } catch (err) { alert("Camera error: " + err.name); }
+        }
+
+        function updateUIInputs() {
+            speedInput.value = load(moveMode, 'speed');
+            densityInput.value = load(moveMode, 'density');
+            intervalInput.value = switchInterval;
+            moveDisplay.value = `MOVE ${moveMode + 1}`;
+            colorDisplay.value = `MODE ${colorMode + 1} / ${TOTAL_COLOR_MODES}`;
+            document.getElementById('mode-label').innerText = modes[moveMode];
+        }
+
+        function setupThree() {
+            scene = new THREE.Scene();
+            camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            renderer.domElement.addEventListener('click', () => window.cycleMovement(1));
+            videoTexture = new THREE.VideoTexture(video);
+
+            const fragmentShader = `
+                uniform sampler2D tDiffuse;
+                uniform vec2 uResolution;
+                uniform vec2 uVideoRes;
+                uniform float uDensity, uTime, uSpeed, uTransition;
+                uniform int uColorMode, uMoveMode, uPrevMoveMode;
+                varying vec2 vUv;
+
+                vec2 hash22(vec2 p) {
+                    p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+                    return fract(sin(p) * 43758.5453123);
+                }
+                float hash12(vec2 p) {
+                    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+                }
+
+                void main() {
+                    float screenAspect = uResolution.x / uResolution.y;
+                    float videoAspect = uVideoRes.x / uVideoRes.y;
+                    vec2 ratio = vec2(min(screenAspect / videoAspect, 1.0), min(videoAspect / screenAspect, 1.0));
+                    vec2 mirroredUv = vec2(1.0 - vUv.x, vUv.y);
+                    float t = uTime * uSpeed;
+
+                    float opacity;
+                    int activeMode;
+
+                    if (uTransition < 0.5) {
+                        activeMode = uPrevMoveMode;
+                        opacity = 1.0 - (uTransition * 2.0);
+                    } else {
+                        activeMode = uMoveMode;
+                        opacity = (uTransition - 0.5) * 2.0;
+                    }
+
+                    vec2 movingUv = mirroredUv;
+                    if (activeMode == 1) { 
+                        movingUv.y -= t * 0.6;
+                        movingUv.x += sin(mirroredUv.x * 4.0 + t) * 0.05 + cos(movingUv.y * 3.0 + t * 0.5) * 0.03;
+                    } else if (activeMode == 2) { 
+                        movingUv.x += sin(mirroredUv.y * 3.0 + t * 2.0) * 0.05;
+                        movingUv.y += cos(mirroredUv.x * 2.0 + t * 1.5) * 0.02;
+                    } else if (activeMode == 3) {
+                        vec2 dir = mirroredUv - 0.5;
+                        movingUv += normalize(dir) * (sin(t * 1.5) * 0.15 * pow(length(dir), 2.0));
+                    } else if (activeMode == 4) {
+                        vec2 sink = vec2(-2.0 * screenAspect, -2.0);
+                        vec2 dir = mirroredUv - sink;
+                        movingUv = sink + normalize(dir) * (fract(length(dir) * 0.5 - t * 0.3) * 2.0);
+                    }
+
+                    vec2 gridScale = vec2(uDensity * screenAspect, uDensity);
+                    vec2 scaledUv = movingUv * gridScale;
+                    vec2 cellId = floor(scaledUv);
+                    vec2 cellUv = fract(scaledUv);
+                    float lifeFade = 1.0;
+
+                    if (activeMode == 5) {
+                        float progress = fract(t * 0.5 + hash12(cellId));
+                        cellUv += (0.5 - cellUv) * (1.0 - progress);
+                        lifeFade = smoothstep(0.0, 0.2, progress) * smoothstep(1.0, 0.7, progress);
+                    } else if (activeMode == 6) {
+                        float progress = fract(t * 0.5 + hash12(cellId));
+                        lifeFade = smoothstep(0.0, 0.2, progress) * smoothstep(1.0, 0.7, progress);
+                    }
+
+                    vec2 dotCenter = 0.5 + (hash22(cellId) - 0.5) * 0.4;
+                    vec2 sampleCoord = mirroredUv * ratio + (1.0 - ratio) * 0.5;
+                    float brightness = dot(texture2D(tDiffuse, sampleCoord).rgb, vec3(0.299, 0.587, 0.114));
+                    float mask = smoothstep(brightness * 0.35 * lifeFade, brightness * 0.35 * lifeFade - 0.005, distance(cellUv, dotCenter));
+
+                    vec3 colorA; vec3 colorB;
+
+                    if (uColorMode == 0) {
+                        colorA = vec3(1.0, 0.85, 0.0); colorB = vec3(0.0); // Yellow/Black
+                    } else if (uColorMode == 1) {
+                        colorA = vec3(0.9, 0.05, 0.05); colorB = vec3(0.0); // Red/Black
+                    } else if (uColorMode == 2) {
+                        colorA = vec3(0.0); colorB = vec3(1.0); // Black/White
+                    } else if (uColorMode == 3) {
+                        colorA = vec3(0.04, 0.04, 0.59); colorB = vec3(1.0, 0.0, 0.0); // Blue/Red
+                    } else if (uColorMode == 4) {
+                        colorA = vec3(1.0, 0.92, 0.05); colorB = vec3(0.95, 0.15, 0.62); // Scarlet/White
+                    } else if (uColorMode == 5) {
+                        colorA = vec3(0.0); colorB = vec3(1.0, 0.85, 0.0); // Black/Yellow (Repetitive? Kept as classic Kusama)
+                    } else if (uColorMode == 6) {
+                        colorA = vec3(0.0, 0.22, 0.78); colorB = vec3(1.0); // Red/White
+                    } else {
+                        // NEW REPLACEMENT FOR MODE 7 BASED ON IMAGE
+                        colorA = vec3(1.0, 0.0, 0.0); // Pure Red Dots
+                        colorB = vec3(0.0, 0.0, 0.8); // Deep Blue Background
+                    }
+
+                    gl_FragColor = vec4(mix(colorB, colorA, mask) * opacity, 1.0);
+                }
+            `;
+
+            material = new THREE.ShaderMaterial({
+                uniforms: {
+                    tDiffuse: { value: videoTexture },
+                    uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+                    uVideoRes: { value: new THREE.Vector2(video.videoWidth, video.videoHeight) },
+                    uDensity: { value: load(moveMode, 'density') },
+                    uTime: { value: 0 },
+                    uSpeed: { value: load(moveMode, 'speed') },
+                    uTransition: { value: 1.0 },
+                    uColorMode: { value: 0 },
+                    uMoveMode: { value: 5 },
+                    uPrevMoveMode: { value: 5 }
+                },
+                vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position, 1.0); }`,
+                fragmentShader
+            });
+
+            scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
+
+            window.addEventListener('resize', () => {
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                material.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+            });
+
+            function animate(now) {
+                requestAnimationFrame(animate);
+                const time = now * 0.001;
+                material.uniforms.uTime.value = time;
+                let elapsed = time - transitionStartTime;
+                material.uniforms.uTransition.value = Math.min(1.0, elapsed / 2.0);
+                renderer.render(scene, camera);
+            }
+            animate(0);
+        }
+
+        document.getElementById('start-btn').addEventListener('click', init);
+        // Listen for keyboard shortcuts
+        window.addEventListener('keydown', (e) => {
+            // Toggle UI visibility with 'H'
+            if (e.key.toLowerCase() === 'h') {
+                window.toggleUI();
+            }
+            
+            // Increase Density with '+' or '='
+            if (e.key === '+' || e.key === '=') {
+                window.stepDensity(1);
+            }
+            
+            // Decrease Density with '-' or '_'
+            if (e.key === '-' || e.key === '_') {
+                window.stepDensity(-1);
+            }
+        });
+    </script>
+</body>
+</html>
